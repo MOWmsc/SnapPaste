@@ -1,5 +1,6 @@
 import { clipboard, nativeImage } from 'electron'
 import { insertClip, hashContent } from './database'
+import { parseBuffer as parseBinaryPlist } from 'bplist-parser'
 import crypto from 'crypto'
 import path from 'path'
 import fs from 'fs'
@@ -108,23 +109,31 @@ const HANDLED_FILES_MAX = 200
  * 这类内容 Chromium 判定为「没有图片」，图片就被静默丢掉了。
  */
 function readClipboardFilePaths(): string[] {
-  // NSFilenamesPboardType 是 plist 数组，能一次拿到全部文件（图文复制常带多张图）
+  // NSFilenamesPboardType 是 plist 数组，能一次拿到全部文件（图文复制常带多张图）。
+  // 企业微信给的是 binary plist（bplist00），部分应用给 XML，两种都要处理。
   try {
     const buf = clipboard.readBuffer('NSFilenamesPboardType')
     if (buf && buf.length) {
-      const xml = buf.toString('utf-8')
-      const paths = [...xml.matchAll(/<string>([\s\S]*?)<\/string>/g)].map((m) =>
-        m[1]
-          .replace(/&lt;/g, '<')
-          .replace(/&gt;/g, '>')
-          .replace(/&quot;/g, '"')
-          .replace(/&apos;/g, "'")
-          .replace(/&amp;/g, '&')
-      )
-      if (paths.length) return paths
+      if (buf.subarray(0, 6).toString('latin1') === 'bplist') {
+        const parsed = parseBinaryPlist(buf)
+        const list = Array.isArray(parsed?.[0]) ? parsed[0] : parsed
+        const paths = (list as unknown[]).filter((p): p is string => typeof p === 'string')
+        if (paths.length) return paths
+      } else {
+        const xml = buf.toString('utf-8')
+        const paths = [...xml.matchAll(/<string>([\s\S]*?)<\/string>/g)].map((m) =>
+          m[1]
+            .replace(/&lt;/g, '<')
+            .replace(/&gt;/g, '>')
+            .replace(/&quot;/g, '"')
+            .replace(/&apos;/g, "'")
+            .replace(/&amp;/g, '&')
+        )
+        if (paths.length) return paths
+      }
     }
-  } catch {
-    // 该类型不存在
+  } catch (err) {
+    console.error('Failed to parse NSFilenamesPboardType:', err)
   }
   // 退回单个 file-url
   try {

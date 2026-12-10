@@ -4,7 +4,7 @@
 
 <p>
   <img src="https://img.shields.io/badge/platform-macOS-lightgrey.svg" alt="platform" />
-  <img src="https://img.shields.io/badge/version-1.0.12-blue.svg" alt="version" />
+  <img src="https://img.shields.io/badge/version-1.0.13-blue.svg" alt="version" />
   <img src="https://img.shields.io/badge/electron-33-9feaf9.svg" alt="electron" />
   <img src="https://img.shields.io/badge/react-18-61dafb.svg" alt="react" />
   <img src="https://img.shields.io/badge/license-MIT-green.svg" alt="license" />
@@ -155,6 +155,11 @@ Electron 的 `clipboard` 没有暴露 macOS 的 `changeCount`，无法做「计�
 可在「设置 → 数据存储」页查看并跳转到 Finder。
 
 ## 📅 更新日志
+
+### v1.0.13 (2026-12-10)
+- 🐛 **修复企业微信图文复制只保存第一张图**：`NSFilenamesPboardType` 实际是 **binary plist**（`bplist00`），上一版用 XML 正则解析失败，退回只读单个 `file-url`，第二张图被丢掉
+- 现在同时支持 binary 与 XML 两种 plist 格式，能一次性拿到剪贴板里的全部文件
+- 新增依赖 `bplist-parser`（纯 JS，已内联进主进程，不增加运行时依赖）
 
 ### v1.0.12 (2026-12-10)
 - 🐛 **修复企业微信「截图 + 文字」一起复制时图片丢失**：企业微信不提供 `image/png` 数据，而是把截图写成容器内的临时文件，剪贴板里只放 `public.file-url` / `NSFilenamesPboardType`，Chromium 判定为「没有图片」，图片被静默丢掉

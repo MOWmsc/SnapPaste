@@ -1,6 +1,6 @@
 {
   "name": "snappaste",
-  "version": "1.0.12",
+  "version": "1.0.13",
   "description": "SnapPaste — 快捷剪切板管理工具",
   "main": "dist-electron/main.js",
   "scripts": {
@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "better-sqlite3": "^11.10.0",
+    "bplist-parser": "^0.7.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-virtuoso": "^4.12.3",
