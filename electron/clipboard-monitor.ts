@@ -93,6 +93,89 @@ function getImageDir(): string {
   return dir
 }
 
+// 图片文件的扩展名白名单：只处理这些类型，避免把普通文件当图片
+const IMAGE_FILE_RE = /\.(png|jpe?g|gif|bmp|webp|tiff?)$/i
+const MAX_IMAGE_FILE_BYTES = 50 * 1024 * 1024
+// 已处理过的文件（路径 + 大小 + mtime），避免每轮轮询把同一个文件重复读盘
+const handledFiles = new Map<string, number>()
+const HANDLED_FILES_MAX = 200
+
+/**
+ * 剪贴板里的文件路径。
+ *
+ * 企业微信「截图 + 文字」一起复制时，不提供 image/png 数据，而是把截图写成
+ * 容器内的临时文件，在剪贴板里放 public.file-url / NSFilenamesPboardType。
+ * 这类内容 Chromium 判定为「没有图片」，图片就被静默丢掉了。
+ */
+function readClipboardFilePaths(): string[] {
+  // NSFilenamesPboardType 是 plist 数组，能一次拿到全部文件（图文复制常带多张图）
+  try {
+    const buf = clipboard.readBuffer('NSFilenamesPboardType')
+    if (buf && buf.length) {
+      const xml = buf.toString('utf-8')
+      const paths = [...xml.matchAll(/<string>([\s\S]*?)<\/string>/g)].map((m) =>
+        m[1]
+          .replace(/&lt;/g, '<')
+          .replace(/&gt;/g, '>')
+          .replace(/&quot;/g, '"')
+          .replace(/&apos;/g, "'")
+          .replace(/&amp;/g, '&')
+      )
+      if (paths.length) return paths
+    }
+  } catch {
+    // 该类型不存在
+  }
+  // 退回单个 file-url
+  try {
+    const url = clipboard.read('public.file-url')
+    if (url && url.startsWith('file://')) {
+      return [decodeURIComponent(url.slice('file://'.length))]
+    }
+  } catch {
+    // ignore
+  }
+  return []
+}
+
+/**
+ * 把剪贴板里指向图片文件的临时文件读进来入库。
+ * 必须复制一份到自己的目录：企业微信的截图是临时文件，随时会被清理。
+ */
+function ingestImageFile(filePath: string): boolean {
+  if (!IMAGE_FILE_RE.test(filePath)) return false
+  try {
+    const stat = fs.statSync(filePath)
+    if (!stat.isFile() || stat.size === 0 || stat.size > MAX_IMAGE_FILE_BYTES) return false
+
+    const signature = `${filePath}:${stat.size}:${Math.round(stat.mtimeMs)}`
+    if (handledFiles.has(signature)) return false
+
+    const buffer = fs.readFileSync(filePath)
+    const image = nativeImage.createFromBuffer(buffer)
+    if (image.isEmpty()) return false
+
+    const pngBuffer = image.toPNG()
+    const imageHash = hashContent(pngBuffer.toString('base64'))
+    const fileName = `clip_${Date.now()}.png`
+    const destPath = path.join(getImageDir(), fileName)
+    fs.writeFileSync(destPath, pngBuffer)
+
+    const preview = `[图片 ${image.getSize().width}×${image.getSize().height}]`
+    // insertClip 按 content_hash 去重：同一张图再复制只会置顶，不会重复占磁盘
+    insertClip(preview, 'image', destPath, imageHash)
+
+    handledFiles.set(signature, Date.now())
+    if (handledFiles.size > HANDLED_FILES_MAX) {
+      const oldest = handledFiles.keys().next()
+      if (!oldest.done) handledFiles.delete(oldest.value)
+    }
+    return true
+  } catch (err) {
+    console.error(`Failed to import image file ${filePath}:`, err)
+    return false
+  }
+}
 /**
  * 允许外部更新已入库 hash（复制操作后调用，防止重复检测）
  */
@@ -154,6 +237,13 @@ function checkClipboard() {
         if (ingestImage()) changed = true
       }
     } else {
+      // 企业微信等应用把截图写成临时文件、剪贴板里只放 file-url，
+      // 这类「图文一起复制」此前图片会被静默丢掉，这里补上
+      const filePaths = readClipboardFilePaths()
+      for (const filePath of filePaths) {
+        if (ingestImageFile(filePath)) changed = true
+      }
+
       // 剪贴板里已没有图片：清空记忆。否则「复制图 A → 复制文字 → 再复制图 A」时
       // 第二次复制与记忆中的 hash 相同会被直接忽略，图 A 不会置顶，看起来像没记录
       lastImageHash = ''

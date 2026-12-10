@@ -4,7 +4,7 @@
 
 <p>
   <img src="https://img.shields.io/badge/platform-macOS-lightgrey.svg" alt="platform" />
-  <img src="https://img.shields.io/badge/version-1.0.11-blue.svg" alt="version" />
+  <img src="https://img.shields.io/badge/version-1.0.12-blue.svg" alt="version" />
   <img src="https://img.shields.io/badge/electron-33-9feaf9.svg" alt="electron" />
   <img src="https://img.shields.io/badge/react-18-61dafb.svg" alt="react" />
   <img src="https://img.shields.io/badge/license-MIT-green.svg" alt="license" />
@@ -155,6 +155,13 @@ Electron 的 `clipboard` 没有暴露 macOS 的 `changeCount`，无法做「计�
 可在「设置 → 数据存储」页查看并跳转到 Finder。
 
 ## 📅 更新日志
+
+### v1.0.12 (2026-12-10)
+- 🐛 **修复企业微信「截图 + 文字」一起复制时图片丢失**：企业微信不提供 `image/png` 数据，而是把截图写成容器内的临时文件，剪贴板里只放 `public.file-url` / `NSFilenamesPboardType`，Chromium 判定为「没有图片」，图片被静默丢掉
+- 现在会读取剪贴板里的文件路径，把图片**复制一份到自己的缓存目录**再入库（临时文件随时会被清理，不能只存路径）
+- 一次可导入多张（企业微信图文复制常带 2 张以上），单文件上限 50MB
+- 只处理 `png/jpg/jpeg/gif/bmp/webp/tiff`，复制普通文件（如 `.txt`、`.pdf`）不受影响
+- 副作用：在 Finder 里复制图片文件时，现在会存成图片记录（可直接预览），而不是只有文件名
 
 ### v1.0.11 (2026-11-12)
 - 🎨 **收藏不再固定占用列表顶部**：主列表一律按时间倒序，收藏项留在原位置不动；要看收藏统一走顶部「收藏」页
